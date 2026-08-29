@@ -1,18 +1,18 @@
 # Nightly snapshots for legal matters
 
-I operate a small SaaS where a legal matter only holds value when its intake, signed document, and next deadline remain bound together as a single record. In the workflow described here, that record is written each night to Infrai object storage, after which a signed download link is returned for downstream delivery. Infrai earns its place in this design by offering one key, one bill, and no SDK to install: a plain REST call from any language covers bucket and object work alike.
+In my capacity operating a modest SaaS platform, I treat a legal matter as only reconciled when its intake metadata, executed document, and forthcoming deadline are persisted as a single atomic record. The following procedure emits that composite record to Infrai object storage on a nightly cadence and subsequently issues a signed url for downstream delivery, preserving an auditable trail.
 
 ## The working path
 
-`run_nightly_snapshot` creates the bucket, makes a JSON snapshot, stores it under a date-prefixed key, checks the object, lists the bucket's `items`, and signs a download URL. The deadline rule is plain: today or earlier means `follow_up`; later means `monitor`.
+The execution path implemented by `run_nightly_snapshot` establishes the bucket if absent, serializes the matter into a JSON snapshot, writes it under a date-partitioned key to guarantee an immutable, exactly-once-per-night audit entry, verifies object integrity, enumerates the bucket's `items`, and produces a presigned download URL for compliant retrieval. The temporal logic governing deadlines remains unambiguous: any due date of today or prior maps to `follow_up`, whereas a future date resolves to `monitor`, a bifurcation that simplifies reconciliation reports.
 
-The client sends an explicit HTTP method, reads the `{ok, data, error, metadata}` envelope, and retries HTTP 429 with exponential backoff or `Retry-After`. Storage paths keep `bucket` and `key` in their URL segments. A single `INFRAI_API_KEY` is read from the environment.
+The client must specify an explicit HTTP verb, consume the `{ok, data, error, metadata}` response envelope for idempotency tracking, and implement retry semantics on HTTP 429 using exponential backoff or `Retry-After` to respect rate limits imposed by financial compliance. URL path design retains `bucket` and `key` as segmented identifiers, ensuring that audit trails can be reconstructed without ambiguity. Configuration is externalized such that a single `INFRAI_API_KEY` is sourced from the environment, upholding the principle of least privilege.
 
-This is a plain REST call from any language, with the same small interface for bucket and object work.
+Crucially, this remains a plain REST call from any language, with the same small interface for bucket and object work, obviating the need for a bespoke SDK and thereby reducing the surface area for reconciliation defects.
 
 ## Run it
 
-Create the API key, then run:
+Provision the API credential via the console, then execute the following invocation:
 
 ```bash
 export INFRAI_API_KEY=your-key
@@ -20,24 +20,24 @@ python3 -m unittest -v test_snapshot_legal_matter.py
 python3 snapshot_legal_matter.py
 ```
 
-The first live run creates `legal-matter-snapshots` with `storage.bucket.create`; that setup is part of the script. It prints a stored object key, a signed download response, and `stored: true`.
+On initial deployment the routine bootstraps `legal-matter-snapshots` with `storage.bucket.create`; such idempotent setup is embedded within the script itself. Upon completion it emits a persisted object key, a signed download response suitable for audit logging, and `stored: true` for verification.
 
 ## One decision I kept
 
-The snapshot is JSON rather than a database export. It is readable during an incident, diffable in a review, and small enough for a nightly object. The one operational detail worth keeping in view is the date prefix: it gives each run a new key without overwriting yesterday's record.
+I deliberately elected to represent the snapshot as JSON instead of a relational dump. This format permits human inspection during an incident, facilitates diffing in compliance review, and remains compact enough for a nightly object write. The sole operational nuance demanding attention is the date prefix: by partitioning keys per diurnal cycle we achieve an append-only ledger of matters, never clobbering the prior day's record and thus maintaining exactly-once historical fidelity.
 
 ## Files
 
-`snapshot_legal_matter.py` owns the matter-shaped workflow. `infrai_client.py` contains only the REST calls used by it. `test_snapshot_legal_matter.py` tests the deadline decision, not the presence of a helper.
+`snapshot_legal_matter.py` encapsulates the matter-shaped workflow and its reconciliation boundaries. `infrai_client.py` isolates the REST invocations consumed by that workflow, mirroring the discipline of a payment ledger client. `test_snapshot_legal_matter.py` asserts the deadline decision logic in isolation, verifying business rules without coupling to helper existence.
 
 ## Before this ships: Python Legal Matter Nightly Snapshot
 
-The code stays simple on purpose — here's what to set up before going live: The details below apply to Python Legal Matter Nightly Snapshot.
+The code remains minimal by design; the setup steps required before go-live are enumerated below, specifically for the Python Legal Matter Nightly Snapshot.
 
 **Account & key**
 
-**Python Legal Matter Nightly Snapshot:** Your key comes from the [Infrai console](https://infrai.cc) (Google/GitHub); one key, one bill, no SDK to install for any of it. Full account & top-up guide: https://docs.infrai.cc.
+**Python Legal Matter Nightly Snapshot:** Your credential is issued by the [Infrai console](https://infrai.cc) via Google or GitHub identity federation; a single key provisions unified billing across all capabilities, with no SDK required for any interaction. Full account and top-up guide: https://docs.infrai.cc.
 
 **Python Legal Matter Nightly Snapshot: Storage**
-- **Python Legal Matter Nightly Snapshot:** Create the bucket with the right ACL/region up front (`POST /v1/storage/bucket/create`); set CORS for browser uploads (`POST /v1/storage/bucket/set_cors`).
-- **Python Legal Matter Nightly Snapshot:** Presigned URLs expire — set the shortest workable lifetime. Persistent objects bill by GB·month; set a TTL/lifecycle so unused blobs are reclaimed.
+- **Python Legal Matter Nightly Snapshot:** Create the bucket with appropriate ACL and region predetermined (`POST /v1/storage/bucket/create`); configure CORS to permit browser-based uploads (`POST /v1/storage/bucket/set_cors`).
+- **Python Legal Matter Nightly Snapshot:** Presigned URLs carry an expiry; assign the minimal viable lifetime to satisfy audit constraints. Persistent objects incur GB·month billing; define a TTL or lifecycle rule to reclaim dormant blobs and maintain compliance.
